@@ -201,17 +201,17 @@
 
 <script>
 const SAMPLES = [
-  { id: 't1', label: "I'm Coming", tag: '0.12–0.98s', key: 'a', file: 'samples/t_im_coming.wav', group: 'trump' },
-  { id: 't2', label: 'Trump #2',   tag: '1.70–2.42s', key: 's', file: 'samples/t_sound_2.wav',   group: 'trump' },
-  { id: 't3', label: 'Trump #3',   tag: '2.48–2.98s', key: 'd', file: 'samples/t_sound_3.wav',   group: 'trump' },
-  { id: 't4', label: 'Trump #4',   tag: '3.18–3.50s', key: 'f', file: 'samples/t_sound_4.wav',   group: 'trump' },
-  { id: 't5', label: 'Trump #5',   tag: '3.52–4.30s', key: 'g', file: 'samples/t_sound_5.wav',   group: 'trump' },
-  { id: 't6', label: 'Trump #6',   tag: '4.30–4.88s', key: 'h', file: 'samples/t_sound_6.wav',   group: 'trump' },
-  { id: 't7', label: 'Trump #7',   tag: '4.90–5.57s', key: 'j', file: 'samples/t_sound_7.wav',   group: 'trump' },
-  { id: 'tf', label: 'Trump Full', tag: '5.57s clip', key: 'k', file: 'samples/t_full.wav',      group: 'trump' },
-  { id: 'k1', label: "Don't Come 1", tag: '0.00–1.05s', key: 'l', file: 'samples/kh_dont_come_1.wav', group: 'kh' },
-  { id: 'k2', label: "Don't Come 2", tag: 'Sad · 2.95–4.0s', key: ';', file: 'samples/kh_dont_come_2.wav', group: 'kh' },
-  { id: 'kf', label: "KH Full",      tag: 'Both · 4.1s', key: "'", file: 'samples/kh_full.wav', group: 'kh' },
+  { id: 't1', label: "I'm Gonna Come", tag: '0.13–0.68s', key: 'a', file: 'samples/t_im_gonna_come.wav', group: 'trump' },
+  { id: 't2', label: 'Come Next Week', tag: '1.72–2.42s', key: 's', file: 'samples/t_come_next_week.wav', group: 'trump' },
+  { id: 't3', label: 'Come',           tag: '1.72–1.88s', key: 'd', file: 'samples/t_come_only.wav',     group: 'trump' },
+  { id: 't4', label: 'Coming',         tag: '3.54–3.82s', key: 'f', file: 'samples/t_coming_only.wav',   group: 'trump' },
+  { id: 'e1', label: 'EU #1',          tag: '0.72–1.10s', key: 'g', file: 'samples/t_eu_1.wav',          group: 'trump' },
+  { id: 'e2', label: 'EU #2',          tag: '1.15–1.46s', key: 'h', file: 'samples/t_eu_2.wav',          group: 'trump' },
+  { id: 'e3', label: 'EUUU #3',        tag: '2.22–2.55s', key: 'j', file: 'samples/t_eu_3.wav',          group: 'trump' },
+  { id: 'e4', label: 'EUUU #4',        tag: '2.98–3.54s', key: 'k', file: 'samples/t_eu_4.wav',          group: 'trump' },
+  { id: 'k1', label: "Don't Come 1",   tag: '0.00–1.05s', key: 'l', file: 'samples/kh_dont_come_1.wav',  group: 'kh' },
+  { id: 'k2', label: "Don't Come 2",   tag: 'Sad · 2.95–4.0s', key: ';', file: 'samples/kh_dont_come_2.wav', group: 'kh' },
+  { id: 'kf', label: "KH Full",        tag: 'Both · 4.1s', key: "'", file: 'samples/kh_full.wav', group: 'kh' },
 ];
 
 const TRACKS = {
@@ -460,7 +460,7 @@ function tick() {
   if (autoOn) {
     if (i === 0) trigger('t1');
     if (i === 4) trigger('k1');
-    if (i === 8) trigger('t5');
+    if (i === 8) trigger('e3');
     if (i === 12) trigger('k2');
   }
 
