@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Come / Don't Come — Beat Sampler</title>
+<style>
+  :root {
+    --bg: #0b0d14;
+    --panel: #141826;
+    --border: #252b42;
+    --text: #eef1ff;
+    --muted: #8b94b8;
+    --accent: #ff4d6d;
+    --accent2: #3b82f6;
+    --trump: #f59e0b;
+    --kh: #8b5cf6;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background: radial-gradient(circle at top, #181c30 0%, var(--bg) 55%);
+    color: var(--text);
+    min-height: 100vh;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 18px;
+  }
+  .wrap { width: 100%; max-width: 1060px; display: flex; flex-direction: column; gap: 16px; }
+  header {
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+  }
+  h1 { font-size: 1.45rem; letter-spacing: 0.3px; }
+  h1 span { color: var(--accent); }
+  .status { font-size: 0.85rem; color: var(--muted); }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 16px;
+  }
+  .controls {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 14px;
+    align-items: end;
+  }
+  label { display: flex; flex-direction: column; gap: 6px; font-size: 0.78rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; }
+  select, input[type="range"] { width: 100%; accent-color: var(--accent); }
+  select {
+    background: #0e111b; color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 9px 10px; font-size: 0.92rem;
+  }
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  button.ctrl {
+    border: 1px solid var(--border); background: #1d2336; color: var(--text);
+    padding: 9px 14px; border-radius: 8px; font-weight: 600; cursor: pointer;
+    font-size: 0.88rem; transition: 0.12s;
+  }
+  button.ctrl:hover { background: #262e47; }
+  button.ctrl.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.ctrl.primary.playing { background: #ef4444; box-shadow: 0 0 18px rgba(255,77,109,0.55); }
+  button.ctrl.active { background: var(--accent2); border-color: var(--accent2); }
+  .beat-dots { display: flex; gap: 6px; margin-top: 12px; align-items: center; }
+  .dot {
+    flex: 1; height: 8px; border-radius: 4px; background: #1d2336; transition: background 0.06s;
+  }
+  .dot.bar { height: 11px; }
+  .dot.on { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+  .keyboard-wrap { overflow-x: auto; padding-bottom: 6px; }
+  .piano {
+    position: relative;
+    display: flex;
+    gap: 6px;
+    min-width: 780px;
+    padding: 8px 4px;
+  }
+  .key {
+    flex: 1;
+    min-width: 66px;
+    height: 175px;
+    border: 1px solid var(--border);
+    border-radius: 6px 6px 12px 12px;
+    background: linear-gradient(180deg, #1b2135 0%, #101422 100%);
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 10px 7px 12px;
+    cursor: pointer;
+    user-select: none;
+    text-align: center;
+    position: relative;
+    transition: transform 0.05s, box-shadow 0.08s, border-color 0.08s;
+  }
+  .key.trump { border-top: 5px solid var(--trump); }
+  .key.kh { border-top: 5px solid var(--kh); }
+  .key.active, .key:active {
+    transform: translateY(4px);
+    background: linear-gradient(180deg, #2b3556 0%, #1a2138 100%);
+  }
+  .key.trump.active { border-color: var(--trump); box-shadow: 0 0 18px rgba(245,158,11,0.5); }
+  .key.kh.active { border-color: var(--kh); box-shadow: 0 0 18px rgba(139,92,246,0.55); }
+  .hotkey {
+    display: inline-block; align-self: center;
+    background: #0a0d16; border: 1px solid #303857;
+    border-radius: 5px; padding: 2px 8px; font-size: 0.82rem; font-weight: 700;
+  }
+  .k-name { font-size: 0.78rem; font-weight: 700; line-height: 1.25; }
+  .k-tag { font-size: 0.68rem; color: var(--muted); }
+  .legend {
+    display: flex; gap: 16px; flex-wrap: wrap; font-size: 0.8rem; color: var(--muted); margin-top: 8px;
+  }
+  .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: middle; }
+  .warn {
+    display: none; background: #3b1d24; border: 1px solid #ff4d6d; color: #ffd4dc;
+    padding: 10px 14px; border-radius: 10px; font-size: 0.86rem;
+  }
+  footer { font-size: 0.76rem; color: var(--muted); text-align: center; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1><span>COME</span> / DON'T COME — Sampler</h1>
+    <div class="status" id="status">Loading samples...</div>
+  </header>
+
+  <div class="warn" id="fileWarn">
+    Tip: Browsers block <code>fetch()</code> on <code>file://</code> URLs. Run a local server (e.g. <code>python -m http.server</code>) or open via GitHub Pages so the WAV samples load automatically.
+  </div>
+
+  <div class="panel">
+    <div class="controls">
+      <label>Backing Track
+        <select id="trackSelect">
+          <option value="edm">EDM House (128 BPM)</option>
+          <option value="trap">Trap / Hip-Hop (96 BPM)</option>
+          <option value="techno">Techno (136 BPM)</option>
+          <option value="lofi">Lo-Fi Chill (82 BPM)</option>
+          <option value="funk">Funk / Disco (116 BPM)</option>
+        </select>
+      </label>
+      <label>BPM: <span id="bpmVal">128</span>
+        <input type="range" id="bpm" min="65" max="165" value="128">
+      </label>
+      <label>Beat Vol: <span id="beatVolVal">75%</span>
+        <input type="range" id="beatVol" min="0" max="100" value="75">
+      </label>
+      <label>Sample Vol: <span id="sampVolVal">100%</span>
+        <input type="range" id="sampVol" min="0" max="140" value="100">
+      </label>
+      <label>Pitch: <span id="pitchVal">1.00x</span>
+        <input type="range" id="pitch" min="0.5" max="1.8" step="0.05" value="1">
+      </label>
+    </div>
+    <div class="btn-row" style="margin-top:14px;">
+      <button class="ctrl primary" id="playBtn">▶ Start Beat (Space)</button>
+      <button class="ctrl" id="echoBtn">Echo FX: OFF</button>
+      <button class="ctrl" id="autoBtn">Auto Remix: OFF</button>
+      <button class="ctrl" id="stopSampBtn">Stop Samples (Esc)</button>
+    </div>
+    <div class="beat-dots" id="beatDots"></div>
+  </div>
+
+  <div class="panel keyboard-wrap">
+    <div class="piano" id="piano"></div>
+    <div class="legend">
+      <span><span class="swatch" style="background:var(--trump)"></span>Trump Clips (<code>A</code>–<code>K</code>)</span>
+      <span><span class="swatch" style="background:var(--kh)"></span>Kamala "Don't Come" Clips (<code>L</code>, <code>;</code>, <code>'</code>)</span>
+      <span>Click keys or type on your keyboard to jam live with the beat!</span>
+    </div>
+  </div>
+
+  <footer>MIT Licensed • Web Audio API synthesized backing tracks • Built for GitHub Pages</footer>
+</div>
+
+<script>
+const SAMPLES = [
+  { id: 't1', label: "I'm Coming", tag: '0.03–0.72s', key: 'a', file: 'samples/t_im_coming.wav', group: 'trump' },
+  { id: 't2', label: 'Trump #2',   tag: '0.72–1.15s', key: 's', file: 'samples/t_sound_2.wav',   group: 'trump' },
+  { id: 't3', label: 'Trump #3',   tag: '1.15–1.48s', key: 'd', file: 'samples/t_sound_3.wav',   group: 'trump' },
+  { id: 't4', label: 'Trump #4',   tag: '1.48–2.15s', key: 'f', file: 'samples/t_sound_4.wav',   group: 'trump' },
+  { id: 't5', label: 'Trump #5',   tag: '2.20–2.75s', key: 'g', file: 'samples/t_sound_5.wav',   group: 'trump' },
+  { id: 't6', label: 'Trump #6',   tag: '2.98–3.60s', key: 'h', file: 'samples/t_sound_6.wav',   group: 'trump' },
+  { id: 't7', label: 'Trump #7',   tag: '3.65–3.92s', key: 'j', file: 'samples/t_sound_7.wav',   group: 'trump' },
+  { id: 'tf', label: 'Trump Full', tag: '4.00s clip', key: 'k', file: 'samples/t_full.wav',      group: 'trump' },
+  { id: 'k1', label: "Don't Come 1", tag: '0.00–1.05s', key: 'l', file: 'samples/kh_dont_come_1.wav', group: 'kh' },
+  { id: 'k2', label: "Don't Come 2", tag: 'Sad · 2.95–4.0s', key: ';', file: 'samples/kh_dont_come_2.wav', group: 'kh' },
+  { id: 'kf', label: "KH Full",      tag: 'Both · 4.1s', key: "'", file: 'samples/kh_full.wav', group: 'kh' },
+];
+
+const TRACKS = {
+  edm:    { bpm: 128, kick: [1,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0], clap: [0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0], hat: [0,0,1,0,0,0,1,0,0,0,1,0,0,0,1,1], bass: [55,0,55,0,0,55,0,65,55,0,55,0,0,49,0,65] },
+  trap:   { bpm: 96,  kick: [1,0,0,0,0,0,1,0,0,0,1,0,0,1,0,0], clap: [0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0], hat: [1,1,1,1,1,0,1,1,1,1,1,1,0,1,1,1], bass: [41,0,0,0,0,0,41,0,0,0,46,0,0,39,0,0] },
+  techno: { bpm: 136, kick: [1,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0], clap: [0,0,0,0,0,0,0,0,1,0,0,0,0,0,1,0], hat: [0,1,1,1,0,1,1,1,0,1,1,1,0,1,1,1], bass: [49,49,0,49,49,0,55,0,49,49,0,49,44,0,49,0] },
+  lofi:   { bpm: 82,  kick: [1,0,0,0,0,0,0,1,0,0,1,0,0,0,0,0], clap: [0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0], hat: [1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0], bass: [65,0,0,0,62,0,0,0,58,0,0,0,60,0,0,0] },
+  funk:   { bpm: 116, kick: [1,0,0,1,0,0,1,0,1,0,0,0,0,1,0,0], clap: [0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,1], hat: [1,1,1,0,1,1,1,0,1,1,1,0,1,1,1,1], bass: [73,0,82,0,73,0,0,65,73,0,87,0,82,0,73,0] },
+};
+
+let ctx, beatGain, sampGain, delayNode, delayGain, feedbackGain;
+const buffers = {};
+const activeSources = new Set();
+let isPlaying = false, step = 0, timer = null, echoOn = false, autoOn = false;
+
+const statusEl = document.getElementById('status');
+const pianoEl = document.getElementById('piano');
+const dotsEl = document.getElementById('beatDots');
+const trackSel = document.getElementById('trackSelect');
+const bpmEl = document.getElementById('bpm');
+const beatVolEl = document.getElementById('beatVol');
+const sampVolEl = document.getElementById('sampVol');
+const pitchEl = document.getElementById('pitch');
+const playBtn = document.getElementById('playBtn');
+const echoBtn = document.getElementById('echoBtn');
+const autoBtn = document.getElementById('autoBtn');
+
+// Build beat dots
+for (let i = 0; i < 16; i++) {
+  const d = document.createElement('div');
+  d.className = 'dot' + (i % 4 === 0 ? ' bar' : '');
+  dotsEl.appendChild(d);
+}
+const dots = [...dotsEl.children];
+
+// Build keyboard UI
+const keyEls = {};
+SAMPLES.forEach(s => {
+  const el = document.createElement('button');
+  el.type = 'button';
+  el.className = `key ${s.group}`;
+  el.innerHTML = `<span class="hotkey">${s.key.toUpperCase()}</span><span class="k-name">${s.label}</span><span class="k-tag">${s.tag}</span>`;
+  el.addEventListener('pointerdown', (e) => { e.preventDefault(); trigger(s.id); });
+  pianoEl.appendChild(el);
+  keyEls[s.id] = el;
+});
+
+function ensureAudio() {
+  if (!ctx) {
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    beatGain = ctx.createGain();
+    sampGain = ctx.createGain();
+    delayNode = ctx.createDelay(1.0);
+    delayNode.delayTime.value = 0.24;
+    feedbackGain = ctx.createGain();
+    feedbackGain.gain.value = 0.38;
+    delayGain = ctx.createGain();
+    delayGain.gain.value = 0;
+
+    beatGain.connect(ctx.destination);
+    sampGain.connect(ctx.destination);
+    sampGain.connect(delayNode);
+    delayNode.connect(feedbackGain);
+    feedbackGain.connect(delayNode);
+    delayNode.connect(delayGain);
+    delayGain.connect(ctx.destination);
+    updateGains();
+  }
+  if (ctx.state === 'suspended') ctx.resume();
+}
+
+function updateGains() {
+  if (!ctx) return;
+  beatGain.gain.value = (beatVolEl.value / 100) * 0.7;
+  sampGain.gain.value = sampVolEl.value / 100;
+  delayGain.gain.value = echoOn ? 0.45 : 0;
+}
+
+async function loadAll() {
+  if (location.protocol === 'file:') {
+    document.getElementById('fileWarn').style.display = 'block';
+  }
+  ensureAudio();
+  let ok = 0;
+  await Promise.all(SAMPLES.map(async s => {
+    try {
+      const r = await fetch(s.file);
+      if (!r.ok) throw new Error(r.status);
+      const ab = await r.arrayBuffer();
+      buffers[s.id] = await ctx.decodeAudioData(ab);
+      ok++;
+    } catch (e) {
+      console.warn('Failed to load', s.file, e);
+    }
+  }));
+  statusEl.textContent = ok === SAMPLES.length ? `Ready · ${ok} samples loaded` : `Loaded ${ok}/${SAMPLES.length} samples`;
+}
+
+function trigger(id, rateMul = 1) {
+  ensureAudio();
+  const buf = buffers[id];
+  const el = keyEls[id];
+  if (el) {
+    el.classList.add('active');
+    setTimeout(() => el.classList.remove('active'), 160);
+  }
+  if (!buf) return;
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  src.playbackRate.value = parseFloat(pitchEl.value) * rateMul;
+  src.connect(sampGain);
+  src.onended = () => activeSources.delete(src);
+  activeSources.add(src);
+  src.start();
+}
+
+function stopSamples() {
+  activeSources.forEach(s => { try { s.stop(); } catch {} });
+  activeSources.clear();
+}
+
+// Drum & synth generators
+function kick(t, type) {
+  const o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = 'sine';
+  const startF = type === 'trap' ? 120 : 155;
+  o.frequency.setValueAtTime(startF, t);
+  o.frequency.exponentialRampToValueAtTime(type === 'trap' ? 36 : 42, t + 0.14);
+  g.gain.setValueAtTime(type === 'lofi' ? 0.65 : 0.95, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + (type === 'trap' ? 0.35 : 0.2));
+  o.connect(g).connect(beatGain);
+  o.start(t); o.stop(t + 0.36);
+}
+
+let noiseBuf;
+function getNoise() {
+  if (noiseBuf) return noiseBuf;
+  noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 0.25, ctx.sampleRate);
+  const d = noiseBuf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  return noiseBuf;
+}
+
+function clap(t, type) {
+  const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+  s.buffer = getNoise();
+  f.type = 'bandpass'; f.frequency.value = type === 'lofi' ? 950 : 1500;
+  g.gain.setValueAtTime(0.45, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+  s.connect(f).connect(g).connect(beatGain);
+  s.start(t); s.stop(t + 0.13);
+}
+
+function hat(t, open) {
+  const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+  s.buffer = getNoise();
+  f.type = 'highpass'; f.frequency.value = 6500;
+  g.gain.setValueAtTime(0.18, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + (open ? 0.12 : 0.04));
+  s.connect(f).connect(g).connect(beatGain);
+  s.start(t); s.stop(t + 0.13);
+}
+
+function bassNote(t, freq, type) {
+  if (!freq) return;
+  const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+  o.type = type === 'lofi' ? 'triangle' : type === 'trap' ? 'sine' : 'sawtooth';
+  o.frequency.setValueAtTime(freq, t);
+  f.type = 'lowpass'; f.frequency.value = type === 'techno' ? 420 : type === 'funk' ? 900 : 320;
+  g.gain.setValueAtTime(type === 'trap' ? 0.55 : 0.28, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + (type === 'trap' ? 0.35 : 0.18));
+  o.connect(f).connect(g).connect(beatGain);
+  o.start(t); o.stop(t + 0.36);
+}
+
+function tick() {
+  const type = trackSel.value;
+  const tr = TRACKS[type];
+  const t = ctx.currentTime + 0.02;
+  const i = step % 16;
+
+  dots.forEach((d, idx) => d.classList.toggle('on', idx === i));
+  if (tr.kick[i]) kick(t, type);
+  if (tr.clap[i]) clap(t, type);
+  if (tr.hat[i]) hat(t, i % 4 === 2 && type === 'edm');
+  if (tr.bass[i]) bassNote(t, tr.bass[i], type);
+
+  if (autoOn) {
+    if (i === 0) trigger('t1');
+    if (i === 4) trigger('k1');
+    if (i === 8) trigger('t5');
+    if (i === 12) trigger('k2');
+  }
+
+  step++;
+  const ms = (60 / parseFloat(bpmEl.value) / 4) * 1000;
+  timer = setTimeout(tick, ms);
+}
+
+function togglePlay() {
+  ensureAudio();
+  isPlaying = !isPlaying;
+  playBtn.classList.toggle('playing', isPlaying);
+  playBtn.textContent = isPlaying ? '■ Stop Beat (Space)' : '▶ Start Beat (Space)';
+  if (isPlaying) { step = 0; tick(); }
+  else { clearTimeout(timer); dots.forEach(d => d.classList.remove('on')); }
+}
+
+playBtn.addEventListener('click', togglePlay);
+echoBtn.addEventListener('click', () => {
+  echoOn = !echoOn;
+  echoBtn.classList.toggle('active', echoOn);
+  echoBtn.textContent = `Echo FX: ${echoOn ? 'ON' : 'OFF'}`;
+  updateGains();
+});
+autoBtn.addEventListener('click', () => {
+  autoOn = !autoOn;
+  autoBtn.classList.toggle('active', autoOn);
+  autoBtn.textContent = `Auto Remix: ${autoOn ? 'ON' : 'OFF'}`;
+});
+document.getElementById('stopSampBtn').addEventListener('click', stopSamples);
+trackSel.addEventListener('change', () => {
+  bpmEl.value = TRACKS[trackSel.value].bpm;
+  document.getElementById('bpmVal').textContent = bpmEl.value;
+});
+bpmEl.addEventListener('input', () => document.getElementById('bpmVal').textContent = bpmEl.value);
+beatVolEl.addEventListener('input', () => { document.getElementById('beatVolVal').textContent = beatVolEl.value + '%'; updateGains(); });
+sampVolEl.addEventListener('input', () => { document.getElementById('sampVolVal').textContent = sampVolEl.value + '%'; updateGains(); });
+pitchEl.addEventListener('input', () => document.getElementById('pitchVal').textContent = parseFloat(pitchEl.value).toFixed(2) + 'x');
+
+const keyMap = {};
+SAMPLES.forEach(s => keyMap[s.key] = s.id);
+window.addEventListener('keydown', (e) => {
+  if (e.repeat) return;
+  if (e.code === 'Space') { e.preventDefault(); togglePlay(); return; }
+  if (e.code === 'Escape') { stopSamples(); return; }
+  const id = keyMap[e.key.toLowerCase()];
+  if (id) { e.preventDefault(); trigger(id); }
+});
+
+// Load samples once page opens (and unlock audio on first click/key)
+loadAll();
+</script>
+</body>
+</html>
