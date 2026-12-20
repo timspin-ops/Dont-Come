@@ -118,6 +118,38 @@
     display: none; background: #3b1d24; border: 1px solid #ff4d6d; color: #ffd4dc;
     padding: 10px 14px; border-radius: 10px; font-size: 0.86rem;
   }
+  .deck-panel {
+    display: flex; align-items: center; gap: 20px; flex-wrap: wrap; justify-content: center;
+  }
+  .vinyl-wrap {
+    position: relative; width: 158px; height: 158px; flex-shrink: 0;
+    touch-action: none; user-select: none; cursor: grab;
+  }
+  .vinyl-wrap:active { cursor: grabbing; }
+  .vinyl {
+    width: 100%; height: 100%; border-radius: 50%;
+    background:
+      repeating-radial-gradient(circle at center, #141720 0px, #141720 3px, #0b0d12 4px, #0b0d12 6px);
+    border: 3px solid #2d3552;
+    box-shadow: 0 8px 28px rgba(0,0,0,0.55), inset 0 0 24px rgba(255,255,255,0.04);
+    display: flex; align-items: center; justify-content: center;
+    position: relative;
+  }
+  .vinyl::after {
+    content: ''; position: absolute; top: 10px; left: 50%; width: 4px; height: 22px;
+    background: rgba(255,77,109,0.85); border-radius: 2px; transform: translateX(-50%);
+  }
+  .vinyl-label {
+    width: 58px; height: 58px; border-radius: 50%;
+    background: radial-gradient(circle, var(--accent) 0%, #b91c47 100%);
+    border: 2px solid #fff2;
+    display: flex; align-items: center; justify-content: center; text-align: center;
+    font-size: 0.58rem; font-weight: 800; color: #fff; padding: 4px; line-height: 1.1;
+    pointer-events: none;
+  }
+  .deck-info { flex: 1; min-width: 210px; display: flex; flex-direction: column; gap: 6px; }
+  .deck-title { font-size: 1rem; font-weight: 700; }
+  .deck-sub { font-size: 0.82rem; color: var(--muted); }
   footer { font-size: 0.76rem; color: var(--muted); text-align: center; }
 </style>
 </head>
@@ -178,6 +210,7 @@
     </div>
     <div class="btn-row" style="margin-top:14px;">
       <button class="ctrl primary" id="playBtn">▶ Start Beat (Space)</button>
+      <button class="ctrl active" id="gateBtn">Hold-to-Play: ON</button>
       <button class="ctrl" id="echoBtn">Echo FX: OFF</button>
       <button class="ctrl" id="melodyBtn">Piano Pitch Mode: OFF</button>
       <button class="ctrl" id="linkKeyBtn">Link Samples to Key: OFF</button>
@@ -185,6 +218,19 @@
       <button class="ctrl" id="stopSampBtn">Stop Samples (Esc)</button>
     </div>
     <div class="beat-dots" id="beatDots"></div>
+  </div>
+
+  <div class="panel deck-panel">
+    <div class="vinyl-wrap" id="vinylWrap" title="Drag back and forth to scratch the selected sample">
+      <div class="vinyl" id="vinyl">
+        <div class="vinyl-label" id="vinylLabel">I'm Gonna Come</div>
+      </div>
+    </div>
+    <div class="deck-info">
+      <div class="deck-title">Turntable Scratch Deck</div>
+      <div class="deck-sub">Press any key below to load that sample onto the vinyl, then <b>drag / spin the record</b> back and forth to scratch it live!</div>
+      <div class="deck-sub" id="scratchInfo">Loaded: I'm Gonna Come · Pos: 0.00s</div>
+    </div>
   </div>
 
   <div class="panel keyboard-wrap">
@@ -224,8 +270,11 @@ const TRACKS = {
 
 let ctx, beatGain, sampGain, delayNode, delayGain, feedbackGain;
 const buffers = {};
+const revBuffers = {};
 const activeSources = new Set();
+const heldVoices = {};
 let isPlaying = false, step = 0, timer = null, echoOn = false, autoOn = false;
+let gateMode = true;
 let melodyMode = false, linkKey = false, selectedSample = 't1';
 const NOTE_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 
@@ -239,10 +288,15 @@ const beatVolEl = document.getElementById('beatVol');
 const sampVolEl = document.getElementById('sampVol');
 const pitchEl = document.getElementById('pitch');
 const playBtn = document.getElementById('playBtn');
+const gateBtn = document.getElementById('gateBtn');
 const echoBtn = document.getElementById('echoBtn');
 const melodyBtn = document.getElementById('melodyBtn');
 const linkKeyBtn = document.getElementById('linkKeyBtn');
 const autoBtn = document.getElementById('autoBtn');
+const vinylWrap = document.getElementById('vinylWrap');
+const vinylEl = document.getElementById('vinyl');
+const vinylLabel = document.getElementById('vinylLabel');
+const scratchInfo = document.getElementById('scratchInfo');
 
 function updatePitchLabel() {
   const st = parseInt(pitchEl.value, 10);
@@ -258,7 +312,7 @@ for (let i = 0; i < 16; i++) {
 }
 const dots = [...dotsEl.children];
 
-// Build keyboard UI
+// Build keyboard UI (Hold-to-Play / Gate support)
 const keyEls = {};
 const keyIndexMap = {};
 SAMPLES.forEach((s, idx) => {
@@ -266,7 +320,15 @@ SAMPLES.forEach((s, idx) => {
   el.type = 'button';
   el.className = `key ${s.group}`;
   el.innerHTML = `<span class="hotkey">${s.key.toUpperCase()}</span><span class="k-name">${s.label}</span><span class="k-tag">${s.tag}</span>`;
-  el.addEventListener('pointerdown', (e) => { e.preventDefault(); trigger(s.id, 1, idx); });
+  el.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    try { el.setPointerCapture(e.pointerId); } catch {}
+    trigger(s.id, 1, idx, true);
+  });
+  const rel = () => releaseKey(s.id);
+  el.addEventListener('pointerup', rel);
+  el.addEventListener('pointercancel', rel);
+  el.addEventListener('lostpointercapture', rel);
   pianoEl.appendChild(el);
   keyEls[s.id] = el;
   keyIndexMap[s.id] = idx;
@@ -322,11 +384,20 @@ function updateGains() {
   delayGain.gain.value = echoOn ? 0.45 : 0;
 }
 
+function makeReverseBuffer(buf) {
+  const rev = ctx.createBuffer(buf.numberOfChannels, buf.length, buf.sampleRate);
+  for (let c = 0; c < buf.numberOfChannels; c++) {
+    const src = buf.getChannelData(c);
+    const dst = rev.getChannelData(c);
+    for (let i = 0, n = src.length; i < n; i++) dst[i] = src[n - 1 - i];
+  }
+  return rev;
+}
+
 async function loadAll() {
   if (location.protocol === 'file:') {
     document.getElementById('fileWarn').style.display = 'block';
   }
-  const AC = window.AudioContext || window.webkitAudioContext;
   if (!ctx) ensureAudio();
   let ok = 0;
   await Promise.all(SAMPLES.map(async s => {
@@ -334,10 +405,12 @@ async function loadAll() {
       const r = await fetch(s.file);
       if (!r.ok) throw new Error(r.status);
       const ab = await r.arrayBuffer();
-      buffers[s.id] = await new Promise((resolve, reject) => {
+      const buf = await new Promise((resolve, reject) => {
         const res = ctx.decodeAudioData(ab.slice(0), resolve, reject);
         if (res && res.then) res.then(resolve, reject);
       });
+      buffers[s.id] = buf;
+      revBuffers[s.id] = makeReverseBuffer(buf);
       ok++;
     } catch (e) {
       console.warn('Failed to load', s.file, e);
@@ -346,48 +419,160 @@ async function loadAll() {
   statusEl.textContent = ok === SAMPLES.length ? `Ready · ${ok} samples loaded` : `Loaded ${ok}/${SAMPLES.length} samples`;
 }
 
-function trigger(id, rateMul = 1, keyIdx = -1) {
-  ensureAudio();
-  if (melodyMode && keyIdx >= 0) {
-    // Chromatic piano mode: play the currently selected sample shifted up by keyIdx semitones
-    const buf = buffers[selectedSample];
-    const el = keyEls[id];
-    if (el) { el.classList.add('active'); setTimeout(() => el.classList.remove('active'), 160); }
-    if (!buf) return;
-    const keyOffset = linkKey ? (parseInt(keySel.value, 10) - 9) : 0;
-    const st = parseInt(pitchEl.value, 10) + keyOffset + keyIdx;
-    const src = ctx.createBufferSource();
-    src.buffer = buf;
-    src.playbackRate.value = Math.pow(2, st / 12) * rateMul;
-    src.connect(sampGain);
-    src.onended = () => activeSources.delete(src);
-    activeSources.add(src);
-    src.start();
-    return;
+function stopVoice(v) {
+  if (!v) return;
+  try {
+    const now = ctx.currentTime;
+    v.gain.gain.cancelScheduledValues(now);
+    v.gain.gain.setValueAtTime(Math.max(0.0001, v.gain.gain.value), now);
+    v.gain.gain.linearRampToValueAtTime(0, now + 0.012);
+    v.src.stop(now + 0.015);
+  } catch {}
+  activeSources.delete(v.src);
+}
+
+function releaseKey(id) {
+  const el = keyEls[id];
+  if (el) el.classList.remove('active');
+  if (gateMode && heldVoices[id]) {
+    stopVoice(heldVoices[id]);
+    delete heldVoices[id];
   }
+}
+
+function setDeckSample(id) {
   selectedSample = id;
-  const buf = buffers[id];
+  const s = SAMPLES.find(x => x.id === id);
+  if (s) {
+    vinylLabel.textContent = s.label;
+    scratchInfo.textContent = `Loaded: ${s.label} · Pos: 0.00s`;
+  }
+  scratchPos = 0;
+}
+
+function trigger(id, rateMul = 1, keyIdx = -1, fromUser = false) {
+  ensureAudio();
+  const isMelody = melodyMode && keyIdx >= 0;
+  const targetId = isMelody ? selectedSample : id;
+  if (!isMelody) setDeckSample(id);
+
+  const buf = buffers[targetId];
   const el = keyEls[id];
   if (el) {
     el.classList.add('active');
-    setTimeout(() => el.classList.remove('active'), 160);
+    if (!fromUser || !gateMode) setTimeout(() => el.classList.remove('active'), 160);
   }
   if (!buf) return;
+
+  // In gate mode, re-triggering the same key stops previous tail cleanly for rapid-tap scratching
+  if (gateMode && heldVoices[id]) {
+    stopVoice(heldVoices[id]);
+    delete heldVoices[id];
+  }
+
   const keyOffset = linkKey ? (parseInt(keySel.value, 10) - 9) : 0;
-  const st = parseInt(pitchEl.value, 10) + keyOffset;
+  const st = parseInt(pitchEl.value, 10) + keyOffset + (isMelody ? keyIdx : 0);
   const src = ctx.createBufferSource();
+  const vg = ctx.createGain();
+  vg.gain.value = 1;
   src.buffer = buf;
   src.playbackRate.value = Math.pow(2, st / 12) * rateMul;
-  src.connect(sampGain);
-  src.onended = () => activeSources.delete(src);
+  src.connect(vg).connect(sampGain);
+
+  const voice = { src, gain: vg };
+  src.onended = () => {
+    activeSources.delete(src);
+    if (heldVoices[id] === voice) delete heldVoices[id];
+    if (el && fromUser && gateMode) el.classList.remove('active');
+  };
   activeSources.add(src);
+  if (fromUser && gateMode) heldVoices[id] = voice;
   src.start();
 }
 
 function stopSamples() {
+  Object.keys(heldVoices).forEach(k => { stopVoice(heldVoices[k]); delete heldVoices[k]; });
   activeSources.forEach(s => { try { s.stop(); } catch {} });
   activeSources.clear();
 }
+
+// --- Turntable Scratch Engine ---
+let scratchAngle = 0, scratchPos = 0, dragging = false, lastAngle = 0, lastMoveTime = 0, scratchVoice = null, scratchStopTimer = null;
+
+function getPointerAngle(e) {
+  const rect = vinylWrap.getBoundingClientRect();
+  return Math.atan2(e.clientY - (rect.top + rect.height / 2), e.clientX - (rect.left + rect.width / 2));
+}
+
+function playScratchGrain(dir, speed) {
+  const buf = dir >= 0 ? buffers[selectedSample] : revBuffers[selectedSample];
+  if (!buf) return;
+  const dur = buf.duration;
+  const clampedRate = Math.min(3.2, Math.max(0.25, speed)) * Math.pow(2, parseInt(pitchEl.value, 10) / 12);
+  const offset = dir >= 0 ? Math.min(Math.max(0, scratchPos), dur - 0.02) : Math.min(Math.max(0, dur - scratchPos), dur - 0.02);
+
+  if (scratchVoice) stopVoice(scratchVoice);
+  const src = ctx.createBufferSource();
+  const vg = ctx.createGain();
+  vg.gain.value = 1;
+  src.buffer = buf;
+  src.playbackRate.value = clampedRate;
+  src.connect(vg).connect(sampGain);
+  src.start(0, offset, 0.14);
+  scratchVoice = { src, gain: vg };
+  activeSources.add(src);
+  src.onended = () => activeSources.delete(src);
+
+  clearTimeout(scratchStopTimer);
+  scratchStopTimer = setTimeout(() => {
+    if (scratchVoice) { stopVoice(scratchVoice); scratchVoice = null; }
+  }, 95);
+}
+
+vinylWrap.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  ensureAudio();
+  dragging = true;
+  try { vinylWrap.setPointerCapture(e.pointerId); } catch {}
+  lastAngle = getPointerAngle(e);
+  lastMoveTime = performance.now();
+});
+
+vinylWrap.addEventListener('pointermove', (e) => {
+  if (!dragging) return;
+  e.preventDefault();
+  const a = getPointerAngle(e);
+  let da = a - lastAngle;
+  if (da > Math.PI) da -= Math.PI * 2;
+  if (da < -Math.PI) da += Math.PI * 2;
+  const now = performance.now();
+  const dt = Math.max(0.008, (now - lastMoveTime) / 1000);
+  lastAngle = a;
+  lastMoveTime = now;
+
+  scratchAngle += da;
+  vinylEl.style.transform = `rotate(${scratchAngle}rad)`;
+
+  const buf = buffers[selectedSample];
+  if (!buf || Math.abs(da) < 0.004) return;
+  const secPerRad = Math.max(0.18, buf.duration / 4.2);
+  scratchPos = (scratchPos + da * secPerRad) % buf.duration;
+  if (scratchPos < 0) scratchPos += buf.duration;
+  const speed = Math.abs(da * secPerRad) / dt;
+  playScratchGrain(da >= 0 ? 1 : -1, speed);
+
+  const lbl = SAMPLES.find(x => x.id === selectedSample)?.label || selectedSample;
+  scratchInfo.textContent = `Scratching: ${lbl} · Pos: ${scratchPos.toFixed(2)}s`;
+});
+
+const endScratch = () => {
+  dragging = false;
+  clearTimeout(scratchStopTimer);
+  if (scratchVoice) { stopVoice(scratchVoice); scratchVoice = null; }
+};
+vinylWrap.addEventListener('pointerup', endScratch);
+vinylWrap.addEventListener('pointercancel', endScratch);
+vinylWrap.addEventListener('lostpointercapture', endScratch);
 
 // Drum & synth generators
 function kick(t, type) {
@@ -479,6 +664,11 @@ function togglePlay() {
 }
 
 playBtn.addEventListener('click', togglePlay);
+gateBtn.addEventListener('click', () => {
+  gateMode = !gateMode;
+  gateBtn.classList.toggle('active', gateMode);
+  gateBtn.textContent = `Hold-to-Play: ${gateMode ? 'ON' : 'OFF'}`;
+});
 echoBtn.addEventListener('click', () => {
   echoOn = !echoOn;
   echoBtn.classList.toggle('active', echoOn);
@@ -528,7 +718,11 @@ window.addEventListener('keydown', (e) => {
   if (e.key === '[') { pitchEl.value = Math.max(-12, parseInt(pitchEl.value, 10) - 1); updatePitchLabel(); return; }
   if (e.key === ']') { pitchEl.value = Math.min(12, parseInt(pitchEl.value, 10) + 1); updatePitchLabel(); return; }
   const id = keyMap[e.key.toLowerCase()];
-  if (id) { e.preventDefault(); trigger(id, 1, keyIndexMap[id]); }
+  if (id) { e.preventDefault(); trigger(id, 1, keyIndexMap[id], true); }
+});
+window.addEventListener('keyup', (e) => {
+  const id = keyMap[e.key.toLowerCase()];
+  if (id) releaseKey(id);
 });
 
 // Load samples once page opens (and unlock audio on first click/key)
