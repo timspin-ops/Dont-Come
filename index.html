@@ -152,13 +152,35 @@
       <label>Sample Vol: <span id="sampVolVal">100%</span>
         <input type="range" id="sampVol" min="0" max="140" value="100">
       </label>
-      <label>Pitch: <span id="pitchVal">1.00x</span>
-        <input type="range" id="pitch" min="0.5" max="1.8" step="0.05" value="1">
+      <label>Key (Beat Transpose)
+        <select id="keySelect">
+          <option value="0">C</option>
+          <option value="1">C# / Db</option>
+          <option value="2">D</option>
+          <option value="3">D# / Eb</option>
+          <option value="4">E</option>
+          <option value="5">F</option>
+          <option value="6">F# / Gb</option>
+          <option value="7">G</option>
+          <option value="8">G# / Ab</option>
+          <option value="9" selected>A</option>
+          <option value="10">A# / Bb</option>
+          <option value="11">B</option>
+        </select>
+      </label>
+      <label>Pitch Shift: <span id="pitchVal">0 st (1.00x)</span>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <button class="ctrl" id="pitchDown" type="button" style="padding:4px 9px;">−</button>
+          <input type="range" id="pitch" min="-12" max="12" step="1" value="0">
+          <button class="ctrl" id="pitchUp" type="button" style="padding:4px 9px;">+</button>
+        </div>
       </label>
     </div>
     <div class="btn-row" style="margin-top:14px;">
       <button class="ctrl primary" id="playBtn">▶ Start Beat (Space)</button>
       <button class="ctrl" id="echoBtn">Echo FX: OFF</button>
+      <button class="ctrl" id="melodyBtn">Piano Pitch Mode: OFF</button>
+      <button class="ctrl" id="linkKeyBtn">Link Samples to Key: OFF</button>
       <button class="ctrl" id="autoBtn">Auto Remix: OFF</button>
       <button class="ctrl" id="stopSampBtn">Stop Samples (Esc)</button>
     </div>
@@ -204,18 +226,29 @@ let ctx, beatGain, sampGain, delayNode, delayGain, feedbackGain;
 const buffers = {};
 const activeSources = new Set();
 let isPlaying = false, step = 0, timer = null, echoOn = false, autoOn = false;
+let melodyMode = false, linkKey = false, selectedSample = 't1';
+const NOTE_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 
 const statusEl = document.getElementById('status');
 const pianoEl = document.getElementById('piano');
 const dotsEl = document.getElementById('beatDots');
 const trackSel = document.getElementById('trackSelect');
+const keySel = document.getElementById('keySelect');
 const bpmEl = document.getElementById('bpm');
 const beatVolEl = document.getElementById('beatVol');
 const sampVolEl = document.getElementById('sampVol');
 const pitchEl = document.getElementById('pitch');
 const playBtn = document.getElementById('playBtn');
 const echoBtn = document.getElementById('echoBtn');
+const melodyBtn = document.getElementById('melodyBtn');
+const linkKeyBtn = document.getElementById('linkKeyBtn');
 const autoBtn = document.getElementById('autoBtn');
+
+function updatePitchLabel() {
+  const st = parseInt(pitchEl.value, 10);
+  const ratio = Math.pow(2, st / 12);
+  document.getElementById('pitchVal').textContent = `${st >= 0 ? '+' : ''}${st} st (${ratio.toFixed(2)}x)`;
+}
 
 // Build beat dots
 for (let i = 0; i < 16; i++) {
@@ -227,14 +260,16 @@ const dots = [...dotsEl.children];
 
 // Build keyboard UI
 const keyEls = {};
-SAMPLES.forEach(s => {
+const keyIndexMap = {};
+SAMPLES.forEach((s, idx) => {
   const el = document.createElement('button');
   el.type = 'button';
   el.className = `key ${s.group}`;
   el.innerHTML = `<span class="hotkey">${s.key.toUpperCase()}</span><span class="k-name">${s.label}</span><span class="k-tag">${s.tag}</span>`;
-  el.addEventListener('pointerdown', (e) => { e.preventDefault(); trigger(s.id); });
+  el.addEventListener('pointerdown', (e) => { e.preventDefault(); trigger(s.id, 1, idx); });
   pianoEl.appendChild(el);
   keyEls[s.id] = el;
+  keyIndexMap[s.id] = idx;
 });
 
 function ensureAudio() {
@@ -288,8 +323,26 @@ async function loadAll() {
   statusEl.textContent = ok === SAMPLES.length ? `Ready · ${ok} samples loaded` : `Loaded ${ok}/${SAMPLES.length} samples`;
 }
 
-function trigger(id, rateMul = 1) {
+function trigger(id, rateMul = 1, keyIdx = -1) {
   ensureAudio();
+  if (melodyMode && keyIdx >= 0) {
+    // Chromatic piano mode: play the currently selected sample shifted up by keyIdx semitones
+    const buf = buffers[selectedSample];
+    const el = keyEls[id];
+    if (el) { el.classList.add('active'); setTimeout(() => el.classList.remove('active'), 160); }
+    if (!buf) return;
+    const keyOffset = linkKey ? (parseInt(keySel.value, 10) - 9) : 0;
+    const st = parseInt(pitchEl.value, 10) + keyOffset + keyIdx;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = Math.pow(2, st / 12) * rateMul;
+    src.connect(sampGain);
+    src.onended = () => activeSources.delete(src);
+    activeSources.add(src);
+    src.start();
+    return;
+  }
+  selectedSample = id;
   const buf = buffers[id];
   const el = keyEls[id];
   if (el) {
@@ -297,9 +350,11 @@ function trigger(id, rateMul = 1) {
     setTimeout(() => el.classList.remove('active'), 160);
   }
   if (!buf) return;
+  const keyOffset = linkKey ? (parseInt(keySel.value, 10) - 9) : 0;
+  const st = parseInt(pitchEl.value, 10) + keyOffset;
   const src = ctx.createBufferSource();
   src.buffer = buf;
-  src.playbackRate.value = parseFloat(pitchEl.value) * rateMul;
+  src.playbackRate.value = Math.pow(2, st / 12) * rateMul;
   src.connect(sampGain);
   src.onended = () => activeSources.delete(src);
   activeSources.add(src);
@@ -355,9 +410,11 @@ function hat(t, open) {
 
 function bassNote(t, freq, type) {
   if (!freq) return;
+  const keyShift = parseInt(keySel.value, 10) - 9; // relative to default A
+  const shifted = freq * Math.pow(2, keyShift / 12);
   const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
   o.type = type === 'lofi' ? 'triangle' : type === 'trap' ? 'sine' : 'sawtooth';
-  o.frequency.setValueAtTime(freq, t);
+  o.frequency.setValueAtTime(shifted, t);
   f.type = 'lowpass'; f.frequency.value = type === 'techno' ? 420 : type === 'funk' ? 900 : 320;
   g.gain.setValueAtTime(type === 'trap' ? 0.55 : 0.28, t);
   g.gain.exponentialRampToValueAtTime(0.001, t + (type === 'trap' ? 0.35 : 0.18));
@@ -418,7 +475,26 @@ trackSel.addEventListener('change', () => {
 bpmEl.addEventListener('input', () => document.getElementById('bpmVal').textContent = bpmEl.value);
 beatVolEl.addEventListener('input', () => { document.getElementById('beatVolVal').textContent = beatVolEl.value + '%'; updateGains(); });
 sampVolEl.addEventListener('input', () => { document.getElementById('sampVolVal').textContent = sampVolEl.value + '%'; updateGains(); });
-pitchEl.addEventListener('input', () => document.getElementById('pitchVal').textContent = parseFloat(pitchEl.value).toFixed(2) + 'x');
+pitchEl.addEventListener('input', updatePitchLabel);
+document.getElementById('pitchDown').addEventListener('click', () => {
+  pitchEl.value = Math.max(-12, parseInt(pitchEl.value, 10) - 1); updatePitchLabel();
+});
+document.getElementById('pitchUp').addEventListener('click', () => {
+  pitchEl.value = Math.min(12, parseInt(pitchEl.value, 10) + 1); updatePitchLabel();
+});
+melodyBtn.addEventListener('click', () => {
+  melodyMode = !melodyMode;
+  melodyBtn.classList.toggle('active', melodyMode);
+  melodyBtn.textContent = `Piano Pitch Mode: ${melodyMode ? 'ON' : 'OFF'}`;
+  const lbl = SAMPLES.find(s => s.id === selectedSample)?.label || selectedSample;
+  statusEl.textContent = melodyMode ? `Melody mode: playing "${lbl}" across keys A–'` : `Ready · ${Object.keys(buffers).length} samples loaded`;
+});
+linkKeyBtn.addEventListener('click', () => {
+  linkKey = !linkKey;
+  linkKeyBtn.classList.toggle('active', linkKey);
+  linkKeyBtn.textContent = `Link Samples to Key: ${linkKey ? 'ON' : 'OFF'}`;
+});
+updatePitchLabel();
 
 const keyMap = {};
 SAMPLES.forEach(s => keyMap[s.key] = s.id);
@@ -426,8 +502,10 @@ window.addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (e.code === 'Space') { e.preventDefault(); togglePlay(); return; }
   if (e.code === 'Escape') { stopSamples(); return; }
+  if (e.key === '[') { pitchEl.value = Math.max(-12, parseInt(pitchEl.value, 10) - 1); updatePitchLabel(); return; }
+  if (e.key === ']') { pitchEl.value = Math.min(12, parseInt(pitchEl.value, 10) + 1); updatePitchLabel(); return; }
   const id = keyMap[e.key.toLowerCase()];
-  if (id) { e.preventDefault(); trigger(id); }
+  if (id) { e.preventDefault(); trigger(id, 1, keyIndexMap[id]); }
 });
 
 // Load samples once page opens (and unlock audio on first click/key)
