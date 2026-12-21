@@ -203,7 +203,7 @@
       <label>Pitch Shift: <span id="pitchVal">0 st (1.00x)</span>
         <div style="display:flex;gap:6px;align-items:center;">
           <button class="ctrl" id="pitchDown" type="button" style="padding:4px 9px;">−</button>
-          <input type="range" id="pitch" min="-12" max="12" step="1" value="0">
+          <input type="range" id="pitch" min="-24" max="12" step="1" value="0">
           <button class="ctrl" id="pitchUp" type="button" style="padding:4px 9px;">+</button>
         </div>
       </label>
@@ -471,7 +471,9 @@ function trigger(id, rateMul = 1, keyIdx = -1, fromUser = false) {
   }
 
   const keyOffset = linkKey ? (parseInt(keySel.value, 10) - 9) : 0;
-  const st = parseInt(pitchEl.value, 10) + keyOffset + (isMelody ? keyIdx : 0);
+  // In Piano Pitch Mode, span -10 to +10 semitones (left = deep/slow, center H = normal, right = high/fast)
+  const melodyShift = isMelody ? ((keyIdx - 5) * 2) : 0;
+  const st = parseInt(pitchEl.value, 10) + keyOffset + melodyShift;
   const src = ctx.createBufferSource();
   const vg = ctx.createGain();
   vg.gain.value = 1;
@@ -690,7 +692,7 @@ beatVolEl.addEventListener('input', () => { document.getElementById('beatVolVal'
 sampVolEl.addEventListener('input', () => { document.getElementById('sampVolVal').textContent = sampVolEl.value + '%'; updateGains(); });
 pitchEl.addEventListener('input', updatePitchLabel);
 document.getElementById('pitchDown').addEventListener('click', () => {
-  pitchEl.value = Math.max(-12, parseInt(pitchEl.value, 10) - 1); updatePitchLabel();
+  pitchEl.value = Math.max(-24, parseInt(pitchEl.value, 10) - 1); updatePitchLabel();
 });
 document.getElementById('pitchUp').addEventListener('click', () => {
   pitchEl.value = Math.min(12, parseInt(pitchEl.value, 10) + 1); updatePitchLabel();
@@ -699,8 +701,18 @@ melodyBtn.addEventListener('click', () => {
   melodyMode = !melodyMode;
   melodyBtn.classList.toggle('active', melodyMode);
   melodyBtn.textContent = `Piano Pitch Mode: ${melodyMode ? 'ON' : 'OFF'}`;
+  SAMPLES.forEach((s, idx) => {
+    const tagEl = keyEls[s.id]?.querySelector('.k-tag');
+    if (!tagEl) return;
+    if (melodyMode) {
+      const semi = (idx - 5) * 2;
+      tagEl.textContent = `${semi > 0 ? '+' : ''}${semi} st`;
+    } else {
+      tagEl.textContent = s.tag;
+    }
+  });
   const lbl = SAMPLES.find(s => s.id === selectedSample)?.label || selectedSample;
-  statusEl.textContent = melodyMode ? `Melody mode: playing "${lbl}" across keys A–'` : `Ready · ${Object.keys(buffers).length} samples loaded`;
+  statusEl.textContent = melodyMode ? `Melody mode: "${lbl}" (−10 low/slow → +10 high/fast)` : `Ready · ${Object.keys(buffers).length} samples loaded`;
 });
 linkKeyBtn.addEventListener('click', () => {
   linkKey = !linkKey;
@@ -715,7 +727,7 @@ window.addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (e.code === 'Space') { e.preventDefault(); togglePlay(); return; }
   if (e.code === 'Escape') { stopSamples(); return; }
-  if (e.key === '[') { pitchEl.value = Math.max(-12, parseInt(pitchEl.value, 10) - 1); updatePitchLabel(); return; }
+  if (e.key === '[') { pitchEl.value = Math.max(-24, parseInt(pitchEl.value, 10) - 1); updatePitchLabel(); return; }
   if (e.key === ']') { pitchEl.value = Math.min(12, parseInt(pitchEl.value, 10) + 1); updatePitchLabel(); return; }
   const id = keyMap[e.key.toLowerCase()];
   if (id) { e.preventDefault(); trigger(id, 1, keyIndexMap[id], true); }
